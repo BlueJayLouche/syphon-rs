@@ -74,7 +74,13 @@ impl SyphonServer {
                 .ok_or_else(|| SyphonError::CreateFailed(
                     "Failed to create Metal device".to_string()
                 ))?;
-            Self::new_macos(name, device, width, height, options)
+            let server = Self::new_macos(name, device, width, height, options);
+            // +1 from a Create function, ours to release: the server keeps
+            // its own reference.
+            unsafe {
+                let _: () = msg_send![device, release];
+            }
+            server
         }
         #[cfg(not(target_os = "macos"))]
         { Err(SyphonError::NotAvailable) }
@@ -168,7 +174,10 @@ impl SyphonServer {
                     return Err(SyphonError::CreateFailed("Failed to create SyphonServer".to_string()));
                 }
 
-                Ok(Self { inner: ShareId::from_ptr(obj), name: name.to_string(), width, height })
+                // alloc/init returned it at +1, which the ShareId takes over:
+                // `from_ptr` would retain again, and the server would never be
+                // freed.
+                Ok(Self { inner: ShareId::from_retained_ptr(obj), name: name.to_string(), width, height })
             })
         }
     }

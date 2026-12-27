@@ -1,6 +1,6 @@
 [package]
 name = "syphon-core"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2024"
 links = "Syphon"
 authors = ["BlueJayLouche <bluejaylouche@gmail.com>"]

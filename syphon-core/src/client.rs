@@ -223,8 +223,9 @@ impl SyphonClient {
     /// The signal fires on an arbitrary thread; do not call `try_receive`
     /// from inside a handler registered elsewhere.
     ///
-    /// The channel closes automatically when the client is dropped or the
-    /// server stops.
+    /// The channel closes when the client is dropped (it holds the handler).
+    /// A server that stops doesn't close it: the client reports
+    /// [`is_connected`](Self::is_connected) false.
     pub fn connect_with_channel(
         server_name: &str,
     ) -> Result<(Self, std::sync::mpsc::Receiver<()>)> {
@@ -400,15 +401,19 @@ impl SyphonClient {
         unsafe extern "C" {
             fn MTLCreateSystemDefaultDevice() -> *mut Object;
         }
-        let device = MTLCreateSystemDefaultDevice();
-        if device.is_null() {
-            return Err(SyphonError::FrameworkNotFound("Metal not available".to_string()));
-        }
-
+        // The class first: an early return after creating the device would
+        // leak it.
         let cls = Class::get("SyphonMetalClient")
             .ok_or_else(|| SyphonError::FrameworkNotFound(
                 "SyphonMetalClient class not found".to_string()
             ))?;
+
+        // +1 from a Create function: released below, once the client holds
+        // its own reference. One device leaked per connect otherwise.
+        let device = MTLCreateSystemDefaultDevice();
+        if device.is_null() {
+            return Err(SyphonError::FrameworkNotFound("Metal not available".to_string()));
+        }
 
         // Build the ObjC block if the caller wants push delivery.
         // The block captures a SyncSender<()> and calls try_send on every frame.
@@ -437,6 +442,7 @@ impl SyphonClient {
             ];
             obj
         }));
+        let _: () = msg_send![device, release];
 
         let obj = match init_result {
             Ok(o) => o,
@@ -451,12 +457,19 @@ impl SyphonClient {
 
         let is_valid: bool = msg_send![obj, isValid];
         if !is_valid {
+            // Stop and release it: a client left alive stays an observer of
+            // the server directory for good, one more per failed reconnect.
+            let _: () = msg_send![obj, stop];
+            let _: () = msg_send![obj, release];
             return Err(SyphonError::CreateFailed(
                 "SyphonMetalClient.isValid is false — server may have stopped".to_string()
             ));
         }
 
-        Ok(Self { inner: ShareId::from_ptr(obj), info, _handler_block: handler_block })
+        // alloc/init returned it at +1, which the ShareId takes over: `from_ptr`
+        // would retain again, and the client (an observer of the server
+        // directory, holding its frame handler) would never be freed.
+        Ok(Self { inner: ShareId::from_retained_ptr(obj), info, _handler_block: handler_block })
     }}
 
     #[cfg(target_os = "macos")]
