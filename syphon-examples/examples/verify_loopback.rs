@@ -128,6 +128,10 @@ fn main() {
         } else {
             signalled += frame_signals.as_ref().map_or(0, |rx| rx.try_iter().count());
             if input.receive_texture(&device, &queue) {
+                // The blit runs on Syphon's own Metal queue, unfenced against
+                // the readback in drain mode: give it a moment to land. (The
+                // zero-fill bug still shows: it ran at the readback's submit.)
+                std::thread::sleep(std::time::Duration::from_millis(20));
                 let tex = input.output_texture().expect("output texture");
                 let data = read_back(&device, &queue, tex, w, h);
                 let px = (data[0], data[1], data[2], data[3]);

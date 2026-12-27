@@ -223,8 +223,9 @@ impl SyphonClient {
     /// The signal fires on an arbitrary thread; do not call `try_receive`
     /// from inside a handler registered elsewhere.
     ///
-    /// The channel closes automatically when the client is dropped or the
-    /// server stops.
+    /// The channel closes when the client is dropped (it holds the handler).
+    /// A server that stops doesn't close it: the client reports
+    /// [`is_valid`](Self::is_valid) false.
     pub fn connect_with_channel(
         server_name: &str,
     ) -> Result<(Self, std::sync::mpsc::Receiver<()>)> {
