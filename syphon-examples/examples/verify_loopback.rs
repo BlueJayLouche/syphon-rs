@@ -160,5 +160,16 @@ fn main() {
         "FAIL: pixel data identical across frames — stale/garbage transfer?"
     );
 
+    // Dropping the client frees it: its frame handler, which holds the sender,
+    // goes with it, so the channel closes. A client kept alive by an extra
+    // retain never closed it, and stayed an observer of the directory for good.
+    input.disconnect();
+    let rx = frame_signals.expect("connected");
+    while rx.try_recv().is_ok() {}
+    assert!(
+        matches!(rx.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)),
+        "FAIL: the client outlived its disconnect"
+    );
+
     println!("\n✓✓ VERIFIED: zero-copy sender → Syphon → zero-copy receiver, {} frames with correct, changing pixel data, new-frame handler fired {} times", received.len(), signalled);
 }

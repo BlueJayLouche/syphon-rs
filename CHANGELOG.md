@@ -7,17 +7,25 @@ Versions match the crates published on
 
 Fixes from KOVVBOJ's review of Syphon reconnects (kovvbojAV/kovvboj#48).
 
-- **syphon-core: a client no longer leaks on every connect.** The Metal
-  device from `MTLCreateSystemDefaultDevice` (+1) is released once the client
-  holds its own reference, and the class lookup comes first, so an early
-  return can't leak it. A client that comes up invalid (its server gone) is
-  stopped and released, instead of staying an observer of the server
-  directory for good, one more on every failed reconnect.
+- **syphon-core: clients and servers are freed.** A client or server took
+  its alloc/init object with `ShareId::from_ptr`, which retains again, so
+  dropping it never freed it: every connect left a client observing the
+  server directory, holding its frame handler (a push-mode channel never
+  closed), and every server leaked too. They take ownership with
+  `from_retained_ptr` now. The Metal device from
+  `MTLCreateSystemDefaultDevice` (+1) is released once the client or server
+  holds its own reference (one device leaked per connect, and per server),
+  and a client that comes up invalid (its server gone) is stopped and
+  released. `verify_loopback` asserts the push-mode channel closes when the
+  client is dropped; with `from_ptr` it fails: "the client outlived its
+  disconnect".
 - **syphon-wgpu: no black frame after the output texture is made or
   resized.** The texture's zero fill was queued, and ran at wgpu's next
   submit, after the Metal blit had written the first frame, so it wiped it
   to black until the publisher sent another (a publisher that only sends on
-  change stayed black). The fill is submitted before the blit now.
+  change stayed black). The fill is submitted before the blit now, in the
+  default (drain) mode; `SYPHON_WGPU_SYNC=event` is unchanged, since an empty
+  submit there would take other inputs' staged waits and signals.
   `verify_loopback` checks the first frame instead of skipping it; without
   the fix it fails: "the first frame after the output texture was made is
   black".

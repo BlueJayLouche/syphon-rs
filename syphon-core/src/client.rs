@@ -465,7 +465,10 @@ impl SyphonClient {
             ));
         }
 
-        Ok(Self { inner: ShareId::from_ptr(obj), info, _handler_block: handler_block })
+        // alloc/init returned it at +1, which the ShareId takes over: `from_ptr`
+        // would retain again, and the client (an observer of the server
+        // directory, holding its frame handler) would never be freed.
+        Ok(Self { inner: ShareId::from_retained_ptr(obj), info, _handler_block: handler_block })
     }}
 
     #[cfg(target_os = "macos")]
