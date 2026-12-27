@@ -400,15 +400,19 @@ impl SyphonClient {
         unsafe extern "C" {
             fn MTLCreateSystemDefaultDevice() -> *mut Object;
         }
-        let device = MTLCreateSystemDefaultDevice();
-        if device.is_null() {
-            return Err(SyphonError::FrameworkNotFound("Metal not available".to_string()));
-        }
-
+        // The class first: an early return after creating the device would
+        // leak it.
         let cls = Class::get("SyphonMetalClient")
             .ok_or_else(|| SyphonError::FrameworkNotFound(
                 "SyphonMetalClient class not found".to_string()
             ))?;
+
+        // +1 from a Create function: released below, once the client holds
+        // its own reference. One device leaked per connect otherwise.
+        let device = MTLCreateSystemDefaultDevice();
+        if device.is_null() {
+            return Err(SyphonError::FrameworkNotFound("Metal not available".to_string()));
+        }
 
         // Build the ObjC block if the caller wants push delivery.
         // The block captures a SyncSender<()> and calls try_send on every frame.
@@ -437,6 +441,7 @@ impl SyphonClient {
             ];
             obj
         }));
+        let _: () = msg_send![device, release];
 
         let obj = match init_result {
             Ok(o) => o,
@@ -451,6 +456,10 @@ impl SyphonClient {
 
         let is_valid: bool = msg_send![obj, isValid];
         if !is_valid {
+            // Stop and release it: a client left alive stays an observer of
+            // the server directory for good, one more per failed reconnect.
+            let _: () = msg_send![obj, stop];
+            let _: () = msg_send![obj, release];
             return Err(SyphonError::CreateFailed(
                 "SyphonMetalClient.isValid is false — server may have stopped".to_string()
             ));

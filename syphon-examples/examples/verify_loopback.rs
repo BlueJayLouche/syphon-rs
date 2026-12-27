@@ -132,9 +132,9 @@ fn main() {
                 let data = read_back(&device, &queue, tex, w, h);
                 let px = (data[0], data[1], data[2], data[3]);
                 println!("  received frame: first pixel BGRA = {:?}, publish status = {:?}", px, status);
-                // Skip the warm-up frame: the first readback can race the very
-                // first external blit in this synthetic immediate-readback loop.
-                if px != (0, 0, 0, 0) { received.push(px); }
+                // Every frame counts, the first one too: the output texture's
+                // zero fill used to land after the first blit and wipe it.
+                received.push(px);
                 if received.len() >= 5 { break; }
             }
         }
@@ -144,6 +144,10 @@ fn main() {
 
     assert!(connected, "FAIL: never discovered/connected to loopback server");
     assert!(received.len() >= 5, "FAIL: only received {} frames", received.len());
+    assert!(
+        received[0] != (0, 0, 0, 0),
+        "FAIL: the first frame after the output texture was made is black"
+    );
     assert!(signalled > 0, "FAIL: the new-frame handler block never fired");
     // Frames must contain real data: alpha 255, green channel ~128 everywhere.
     for &(_b, g, _r, a) in &received {

@@ -289,6 +289,11 @@ impl SyphonWgpuInput {
                     },
                     wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
                 );
+                // A queued write runs at wgpu's next submit, which could come
+                // after the Metal blit below and wipe its frame to black until
+                // the publisher sends another. Submit it now, so the drain or
+                // the shared event before the blit orders it first.
+                queue.submit(std::iter::empty());
                 self.output_texture = Some(tex);
                 self.output_width = w;
                 self.output_height = h;

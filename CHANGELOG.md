@@ -3,6 +3,27 @@
 Versions match the crates published on
 [crates.io](https://crates.io/crates/syphon-core).
 
+## syphon-core 0.4.2, syphon-wgpu 0.4.4 (2026-12-28)
+
+Fixes from KOVVBOJ's review of Syphon reconnects (kovvbojAV/kovvboj#48).
+
+- **syphon-core: a client no longer leaks on every connect.** The Metal
+  device from `MTLCreateSystemDefaultDevice` (+1) is released once the client
+  holds its own reference, and the class lookup comes first, so an early
+  return can't leak it. A client that comes up invalid (its server gone) is
+  stopped and released, instead of staying an observer of the server
+  directory for good, one more on every failed reconnect.
+- **syphon-wgpu: no black frame after the output texture is made or
+  resized.** The texture's zero fill was queued, and ran at wgpu's next
+  submit, after the Metal blit had written the first frame, so it wiped it
+  to black until the publisher sent another (a publisher that only sends on
+  change stayed black). The fill is submitted before the blit now.
+  `verify_loopback` checks the first frame instead of skipping it; without
+  the fix it fails: "the first frame after the output texture was made is
+  black".
+
+No API change.
+
 ## syphon-core 0.4.1 (2026-11-25)
 
 Clears cargo's "code that will be rejected by a future version of Rust"
