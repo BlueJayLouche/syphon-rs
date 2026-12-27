@@ -225,7 +225,7 @@ impl SyphonClient {
     ///
     /// The channel closes when the client is dropped (it holds the handler).
     /// A server that stops doesn't close it: the client reports
-    /// [`is_valid`](Self::is_valid) false.
+    /// [`is_connected`](Self::is_connected) false.
     pub fn connect_with_channel(
         server_name: &str,
     ) -> Result<(Self, std::sync::mpsc::Receiver<()>)> {
